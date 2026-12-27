@@ -34,18 +34,35 @@ export const toWireBook = (book: Book) => ({
     extraLarge: book.extraLarge ?? undefined,
 });
 
+// A book as it stays on this device. The owner is only for reading: the server decides it, and
+// refuses to be told.
+export const toShelvedWireBook = (book: Book): WireBook => ({ ...toWireBook(book), ownerId: book.ownerId ?? undefined });
+
 export const fromWireFinished = (finished: WireFinished): Finished => ({
     ...finished,
     timestamp: new Date(finished.timestamp),
 });
 
-export const fromWireBook = (book: WireBook & { finished?: Array<WireFinished>; rating?: Array<{ rating: number }> }): Book => ({
-    ...book,
-    title: book.title ?? "",
-    publishedDate: book.publishedDate !== undefined ? new Date(book.publishedDate) : undefined,
-    finished: book.finished?.map(fromWireFinished),
-    rating: book.rating,
-});
+type AnyWireBook = WireBook & { finished?: Array<WireFinished>; rating?: Array<{ rating: number }> };
+
+// One result per wire book, so a list where one book changed only draws that one again.
+const books = new WeakMap<AnyWireBook, Book>();
+
+export const fromWireBook = (wireBook: AnyWireBook): Book => {
+    const existing = books.get(wireBook);
+    if (existing) return existing;
+
+    const book: Book = {
+        ...wireBook,
+        title: wireBook.title ?? "",
+        publishedDate: wireBook.publishedDate !== undefined ? new Date(wireBook.publishedDate) : undefined,
+        finished: wireBook.finished?.map(fromWireFinished),
+        rating: wireBook.rating,
+    };
+    books.set(wireBook, book);
+
+    return book;
+};
 
 export const fromWireVolumesResult = (result: { totalItems: number; items: Array<Parameters<typeof fromWireBook>[0]> }): VolumesResult => ({
     totalItems: result.totalItems,

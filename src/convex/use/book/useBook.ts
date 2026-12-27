@@ -1,36 +1,52 @@
-// Counterpart of `src/server/use/book/useBook.ts`.
+// The book itself, from the best source there is: what is saved of it or of the shelf it
+// is on, else what the cover that was pressed already knew.
 //
-// The book is served from the reactive `books.get` query (the Convex cache). On a
-// cache miss the `getWithGoogleFallback` action fetches the volume from the Google
-// Books API and stores it, which makes the reactive query emit the book — no
-// client-side cache management needed.
+// A book nobody has opened yet is not in Convex. Then `getWithGoogleFallback` brings it
+// from the Google Books API and stores it.
 
 import { fromWireBook } from "@/convex/map";
+import { getPreview } from "@/convex/previews";
+import { queryKey, saveQuery } from "@/convex/savedQueries";
+import { findSavedBook } from "@/convex/shelves";
+import { useSaved, useWatchQuery } from "@/convex/use/useSavedQuery";
 import type { Book } from "@/type/Book";
 import { api } from "@convex/_generated/api";
-import { useQuery } from "convex-helpers/react/cache";
-import { useAction } from "convex/react";
+import { useConvex } from "convex/react";
 import { useEffect, useMemo, useState } from "react";
 
 interface Props {
     bookId: string;
 }
 
-// Books the user wrote themselves are only readable by them, and who is reading comes
-// from the token Convex verified — the read no longer says whose it is.
-export const useBook = ({ bookId }: Props): { data: Book | null | undefined; isLoading: boolean } => {
-    const cached = useQuery(api.books.get, { bookId });
-    const getWithGoogleFallback = useAction(api.books.getWithGoogleFallback);
+interface Result {
+    // Undefined while nothing is known, null when there is no such book.
+    data: Book | null | undefined;
+    // Search results carry a shorter description and fewer categories than the book itself.
+    isComplete: boolean;
+}
+
+export const useBook = ({ bookId }: Props): Result => {
+    const client = useConvex();
+    useWatchQuery(api.books.get, { bookId });
+
+    const saved = useSaved(() => findSavedBook(bookId), queryKey(api.books.get, { bookId }));
+    const preview = getPreview(bookId);
     const [missingBookId, setMissingBookId] = useState<string | null>(null);
 
+    // A book coming from the catalogue is most likely not stored, so it is asked for right
+    // away instead of after hearing that it is not there.
+    const isUnknown = saved === null || (saved === undefined && !!preview);
+
     useEffect(() => {
-        if (cached !== null) return;
+        if (!isUnknown) return;
 
         let cancelled = false;
 
-        getWithGoogleFallback({ bookId })
+        client
+            .action(api.books.getWithGoogleFallback, { bookId })
             .then((book) => {
-                if (!cancelled && book === null) setMissingBookId(bookId);
+                if (book) saveQuery(api.books.get, { bookId }, book);
+                else if (!cancelled) setMissingBookId(bookId);
             })
             .catch(() => {
                 if (!cancelled) setMissingBookId(bookId);
@@ -39,12 +55,11 @@ export const useBook = ({ bookId }: Props): { data: Book | null | undefined; isL
         return () => {
             cancelled = true;
         };
-    }, [cached, bookId, getWithGoogleFallback]);
+    }, [client, isUnknown, bookId]);
 
-    const data = useMemo(() => {
-        if (cached) return fromWireBook(cached);
-        return missingBookId === bookId ? null : undefined;
-    }, [cached, missingBookId, bookId]);
-
-    return { data, isLoading: data === undefined };
+    return useMemo(() => {
+        if (saved) return { data: fromWireBook(saved), isComplete: true };
+        if (preview) return { data: preview, isComplete: !!preview.ownerId || missingBookId === bookId };
+        return { data: missingBookId === bookId ? null : undefined, isComplete: false };
+    }, [saved, preview, missingBookId, bookId]);
 };

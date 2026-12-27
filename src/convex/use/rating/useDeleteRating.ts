@@ -1,18 +1,14 @@
-// Counterpart of `src/server/use/rating/useDeleteRating.ts`.
-
-import { useTrackedMutation } from "@/convex/use/util";
+import { rateBook } from "@/convex/shelves";
+import { useOptimisticMutation } from "@/convex/use/useOptimisticMutation";
 import { api } from "@convex/_generated/api";
-import { useMutation } from "convex/react";
 
 interface Props {
     bookId: string;
 }
 
-export const useDeleteRating = () => {
-    const remove = useMutation(api.ratings.remove).withOptimisticUpdate((localStore, { bookId }) => {
-        if (localStore.getQuery(api.ratings.get, { bookId }) === undefined) return;
-        localStore.setQuery(api.ratings.get, { bookId }, null);
-    });
-
-    return useTrackedMutation(({ bookId }: Props) => remove({ bookId }));
-};
+export const useDeleteRating = () =>
+    useOptimisticMutation(
+        api.ratings.remove,
+        ({ bookId }: Props) => ({ bookId }),
+        (store, { bookId }) => rateBook(store, bookId, null),
+    );

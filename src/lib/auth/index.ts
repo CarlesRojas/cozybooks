@@ -76,8 +76,8 @@ export const auth = betterAuth({
             // The plugin otherwise mints a token on every `/api/auth/get-session` and
             // hangs it off a `set-auth-jwt` response header — a signature and a key read
             // per session check, for a header nothing here reads: the socket's token
-            // comes from `/api/auth/token`, asked for by `src/convex/provider.tsx`, and
-            // `authClient` is built without the client plugin that would pick it up.
+            // comes from `/api/auth/token`, asked for by `src/lib/session/connect.ts`, so
+            // nothing would pick it up.
             disableSettingJwtHeader: true,
         }),
         tanstackStartCookies(),

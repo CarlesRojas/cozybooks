@@ -2,12 +2,12 @@ import { Button } from "@/component/ui/button";
 import type { ComboboxItem } from "@/component/ui/combobox";
 import { Combobox } from "@/component/ui/combobox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/component/ui/popover";
+import { isPendingId } from "@/convex/shelves";
 import { useCreateFinishedDate } from "@/convex/use/finished/useCreateFinishedDate";
 import { useDeleteFinishedDate } from "@/convex/use/finished/useDeleteFinishedDate";
 import { useFinishedDates } from "@/convex/use/finished/useFinishedDates";
 import { useUpdateFinishedDate } from "@/convex/use/finished/useUpdateFinishedDate";
-import { useRemoveBookFromFinished } from "@/convex/use/status/useRemoveBookFromFinished";
-
+import { useIsHydrated } from "@/hook/useIsHydrated";
 import type { Book } from "@/type/Book";
 import { faPlus, faTrash, faUpload } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -36,13 +36,12 @@ const months: Record<number, string> = {
 const FinishedOn = ({ book }: Props) => {
     const finishedDates = useFinishedDates({ bookId: book.id });
 
-    const removeBookFromFinished = useRemoveBookFromFinished();
+    // The server does not know the reader's time zone, which can change the month.
+    const timeZone = useIsHydrated() ? undefined : "UTC";
+
     const updateFinishedDate = useUpdateFinishedDate();
     const deleteFinishedDate = useDeleteFinishedDate();
     const createFinishedDate = useCreateFinishedDate();
-
-    const isPending =
-        finishedDates.isLoading || updateFinishedDate.isPending || createFinishedDate.isPending || deleteFinishedDate.isPending;
 
     const [selectedYear, setSelectedYear] = useState<string>();
     const [selectedMonth, setSelectedMonth] = useState<string>();
@@ -125,11 +124,12 @@ const FinishedOn = ({ book }: Props) => {
                         }}
                     >
                         <PopoverTrigger asChild>
-                            <Button variant="input" disabled={isPending}>
+                            <Button variant="input" className="disabled:opacity-100" disabled={isPendingId(finishedDate.id)}>
                                 <p className="text-sm font-semibold tracking-wide">
                                     {finishedDate.timestamp.toLocaleDateString("en", {
                                         year: "numeric",
                                         month: "long",
+                                        timeZone,
                                     })}
                                 </p>
                             </Button>
@@ -161,7 +161,6 @@ const FinishedOn = ({ book }: Props) => {
                                 variant="destructive"
                                 onClick={() => {
                                     deleteFinishedDate.mutate({ id: finishedDate.id, bookId: book.id });
-                                    if (finishedDates.data!.length === 1) removeBookFromFinished.mutate({ book });
                                     setEditPopoverOpen(undefined);
                                 }}
                             >
@@ -182,7 +181,7 @@ const FinishedOn = ({ book }: Props) => {
                     }}
                 >
                     <PopoverTrigger asChild>
-                        <Button variant="input" size="icon" disabled={isPending}>
+                        <Button variant="input" size="icon">
                             <FontAwesomeIcon icon={faPlus} className="icon" />
                         </Button>
                     </PopoverTrigger>

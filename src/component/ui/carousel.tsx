@@ -77,8 +77,10 @@ const Carousel = ({
     );
 
     useEffect(() => {
-        if (!api || !setApi) return;
+        if (!setApi) return;
+
         setApi(api);
+        return () => setApi(undefined);
     }, [api, setApi]);
 
     useEffect(() => {
@@ -121,9 +123,31 @@ const Carousel = ({
 
 const CarouselContent = ({ className, ...props }: ComponentProps<"div">) => {
     const { carouselRef, orientation } = useCarousel();
+    const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+
+    // Embla measures every slide as it starts. A page of carousels leaves the ones further
+    // down for when they are about to be seen.
+    useEffect(() => {
+        if (!viewport) return;
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry.isIntersecting) return;
+                carouselRef(viewport);
+                observer.disconnect();
+            },
+            { rootMargin: "300px 0px" },
+        );
+
+        observer.observe(viewport);
+        return () => {
+            observer.disconnect();
+            carouselRef(null);
+        };
+    }, [viewport, carouselRef]);
 
     return (
-        <div ref={carouselRef} className="touch-pan-y overflow-visible" data-slot="carousel-content">
+        <div ref={setViewport} className="touch-pan-y overflow-visible" data-slot="carousel-content">
             <div className={cn("flex", orientation === "horizontal" ? "-ml-4" : "-mt-4 flex-col", className)} {...props} />
         </div>
     );

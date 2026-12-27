@@ -9,7 +9,7 @@ import type { Book } from "@/type/Book";
 import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { MouseEvent, TouchEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 interface Props {
     book: Book;
@@ -17,7 +17,8 @@ interface Props {
 }
 
 interface State {
-    rating: number | null;
+    // The rating under the pointer or the focus, not chosen yet.
+    preview: number | null;
     interacting: boolean;
 }
 
@@ -27,25 +28,8 @@ const Rating = ({ book, tooltipSide = "top" }: Props) => {
     const deleteRating = useDeleteRating();
 
     const containerRef = useRef<HTMLDivElement>(null);
-    const [state, setState] = useState<State>({ rating: null, interacting: false });
-
-    useEffect(() => {
-        currentRating.data && setState((prev) => ({ ...prev, rating: currentRating.data ?? null }));
-    }, [currentRating.data]);
-
-    useEffect(() => {
-        if (currentRating.isLoading) return;
-
-        if (state.interacting || state.rating === null || currentRating.data === state.rating) return;
-
-        // Ensure rating is a valid number before calling createRating
-        if (typeof state.rating === "number" && state.rating >= 1 && state.rating <= 10) {
-            createRating.mutate({ bookId: book.id, rating: state.rating });
-        }
-
-        const isMouse = window.matchMedia("(hover: hover)").matches;
-        if (isMouse) setState((prev) => ({ ...prev, interacting: true }));
-    }, [book.id, createRating, currentRating.data, currentRating.isLoading, state]);
+    const [{ preview, interacting }, setState] = useState<State>({ preview: null, interacting: false });
+    const rating = preview ?? currentRating.data ?? null;
 
     const calculateRating = (x: number) => {
         const rect = containerRef.current?.getBoundingClientRect();
@@ -54,28 +38,37 @@ const Rating = ({ book, tooltipSide = "top" }: Props) => {
         return Math.max(1, Math.ceil(Math.min(1, Math.max(0, value)) * 10));
     };
 
-    const startInteracting = () => setState((prev) => ({ ...prev, interacting: true }));
-    const finishInteracting = () => setState((prev) => ({ ...prev, interacting: false }));
-
-    const onMouseMove = (event: MouseEvent<HTMLDivElement>) =>
-        state.interacting && setState((prev) => ({ ...prev, rating: calculateRating(event.clientX) }));
-
-    const onTouchMove = (event: TouchEvent<HTMLDivElement>) =>
-        state.interacting && setState((prev) => ({ ...prev, rating: calculateRating(event.touches[0].clientX) }));
-
-    const onFocus = (newRating: number) => setState({ interacting: true, rating: newRating });
-    const onBlur = () => setState({ interacting: false, rating: currentRating.data ?? null });
-
-    const onClick = (newRating: number) => {
-        setState({ interacting: false, rating: newRating });
+    // Only ever called by a gesture, never because the rating shown and the saved one differ:
+    // they also differ when it was changed on another device.
+    const save = (newRating: number) => {
+        if (newRating !== currentRating.data) void createRating.mutate({ bookId: book.id, rating: newRating });
     };
 
-    // Deleting runs here rather than through a state flag the effect picks up: the
-    // effect re-runs on unrelated renders, and routing a one-off action through it
-    // made the removal depend on which render won.
+    const startInteracting = () => setState((prev) => ({ ...prev, interacting: true }));
+    const stopInteracting = () => setState({ preview: null, interacting: false });
+
+    const onTouchEnd = () => {
+        if (preview !== null) save(preview);
+        stopInteracting();
+    };
+
+    const onMouseMove = (event: MouseEvent<HTMLDivElement>) =>
+        interacting && setState({ preview: calculateRating(event.clientX), interacting });
+
+    const onTouchMove = (event: TouchEvent<HTMLDivElement>) =>
+        interacting && setState({ preview: calculateRating(event.touches[0].clientX), interacting });
+
+    const onFocus = (newRating: number) => setState({ interacting: true, preview: newRating });
+
+    // A mouse is still over the stars after pressing one, a finger is not.
+    const onClick = (newRating: number) => {
+        save(newRating);
+        setState({ preview: null, interacting: window.matchMedia("(hover: hover)").matches });
+    };
+
     const onDeleteClick = () => {
-        setState({ interacting: false, rating: null });
-        deleteRating.mutate({ bookId: book.id });
+        stopInteracting();
+        void deleteRating.mutate({ bookId: book.id });
     };
 
     if (currentRating.isLoading)
@@ -83,7 +76,7 @@ const Rating = ({ book, tooltipSide = "top" }: Props) => {
             <div className="group relative flex w-fit items-center justify-center">
                 <div className="relative flex w-fit cursor-grab touch-none items-center justify-center">
                     {Array.from({ length: 10 }, (_, i) => (
-                        <Star key={i} left={i % 2 === 0} full={!!state.rating && i < state.rating} rating={i + 1} isLoading />
+                        <Star key={i} left={i % 2 === 0} full={!!rating && i < rating} rating={i + 1} isLoading />
                     ))}
                 </div>
             </div>
@@ -91,7 +84,7 @@ const Rating = ({ book, tooltipSide = "top" }: Props) => {
 
     return (
         <TooltipProvider>
-            <Tooltip open={state.interacting}>
+            <Tooltip open={interacting}>
                 <div className="group relative flex w-fit items-center justify-center">
                     <TooltipTrigger asChild>
                         <div
@@ -101,15 +94,15 @@ const Rating = ({ book, tooltipSide = "top" }: Props) => {
                             onTouchStart={startInteracting}
                             onMouseMove={onMouseMove}
                             onTouchMove={onTouchMove}
-                            onMouseLeave={onBlur}
-                            onTouchEnd={finishInteracting}
-                            onBlur={onBlur}
+                            onMouseLeave={stopInteracting}
+                            onTouchEnd={onTouchEnd}
+                            onBlur={stopInteracting}
                         >
                             {Array.from({ length: 10 }, (_, i) => (
                                 <Star
                                     key={i}
                                     left={i % 2 === 0}
-                                    full={!!state.rating && i < state.rating}
+                                    full={!!rating && i < rating}
                                     onClick={onClick}
                                     onFocus={onFocus}
                                     rating={i + 1}
@@ -135,7 +128,7 @@ const Rating = ({ book, tooltipSide = "top" }: Props) => {
                     sideOffset={8}
                     side={tooltipSide}
                 >
-                    <p className="text-base font-bold tracking-wide">{state.rating ?? 0}</p>
+                    <p className="text-base font-bold tracking-wide">{rating ?? 0}</p>
                 </TooltipContent>
             </Tooltip>
         </TooltipProvider>

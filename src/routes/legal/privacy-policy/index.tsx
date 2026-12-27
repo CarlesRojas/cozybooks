@@ -1,16 +1,11 @@
 import BackButton from "@/component/BackButton";
-import { cn } from "@/lib/cn";
 import { createFileRoute } from "@tanstack/react-router";
-import { isIOS } from "react-device-detect";
 
 export const Route = createFileRoute("/legal/privacy-policy/")({ component: PrivacyPolicy });
 
 function PrivacyPolicy() {
     return (
-        <main
-            suppressHydrationWarning
-            className={cn("prose prose-neutral dark:prose-invert relative mx-auto mb-20 h-fit w-full max-w-3xl p-6", isIOS && "mb-24")}
-        >
+        <main className="prose prose-neutral dark:prose-invert ios:mb-24 relative mx-auto mb-20 h-fit w-full max-w-3xl p-6">
             <BackButton className="sticky top-6 mb-6" />
 
             <h1>Privacy Policy</h1>

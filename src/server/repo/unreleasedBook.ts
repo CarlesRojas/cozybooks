@@ -1,7 +1,6 @@
 import { db } from "@/server/db";
 import { unreleasedBook, unreleasedBookInsertSchema } from "@/server/db/schema";
-import type { UnreleasedBook } from "@/type/UnreleasedBook";
-import { UnreleasedBookSchema } from "@/type/UnreleasedBook";
+import { UnreleasedBookSchema } from "@/server/schema";
 import { createServerFn } from "@tanstack/react-start";
 import { eq } from "drizzle-orm";
 import { z } from "zod";

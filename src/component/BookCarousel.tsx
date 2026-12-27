@@ -1,10 +1,11 @@
 import BookCover from "@/component/BookCover";
 import type { CarouselApi } from "@/component/ui/carousel";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/component/ui/carousel";
+import { useIsHydrated } from "@/hook/useIsHydrated";
 import { cn } from "@/lib/cn";
 import type { Book } from "@/type/Book";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 interface Props {
     title: string | ReactElement;
@@ -34,6 +35,23 @@ const itemClassName = cn(
     // pl-4 gap — so the first margin needs the full gutter width.
     "first:ml-6 last:mr-6",
 );
+
+// Two books per slide, stacked vertically, so the list reads in column pairs:
+// 1 3 5 7
+// 2 4 6 8
+// Exception: exactly two books sit side by side in a single row instead.
+const toColumns = (books: Array<Book>) => {
+    if (books.length === 2) return books.map((book) => [book]);
+    return Array.from({ length: Math.ceil(books.length / 2) }, (_, index) => books.slice(index * 2, index * 2 + 2));
+};
+
+// A screen opens with only the covers it can show. The rest of each row comes right after,
+// without holding anything up. The narrowest column is 44% of a phone, or 208px.
+// The screen rather than the window, whose width the browser may have to stop and work out.
+const countVisibleColumns = () => Math.ceil(window.screen.width / Math.min(208, window.screen.width * 0.44)) + 1;
+
+// Enough for any screen, because the server does not know which one it is.
+const SERVER_COLUMNS = 12;
 
 // Embla's automatic reInit when slides are added snaps to the nearest snap point and
 // kills any in-flight momentum, which reads as a jump when a new page loads. This is
@@ -95,57 +113,54 @@ const BookCarousel = ({
 
     const showSkeletons = !!isLoading && books.length === 0;
 
-    // Two books per slide, stacked vertically, so the list reads in column pairs:
-    // 1 3 5 7
-    // 2 4 6 8
-    // Exception: exactly two books sit side by side in a single row instead.
-    const columns: Array<Array<Book>> = [];
-    if (books.length === 2) books.forEach((book) => columns.push([book]));
-    else for (let index = 0; index < books.length; index += 2) columns.push(books.slice(index, index + 2));
+    const isHydrated = useIsHydrated();
+    const [firstColumns] = useState(() => (isHydrated ? countVisibleColumns() : SERVER_COLUMNS));
+    const showsAllColumns = useDeferredValue(true, false);
+    const columns = useMemo(() => {
+        const allColumns = toColumns(books);
+        return showsAllColumns ? allColumns : allColumns.slice(0, firstColumns);
+    }, [books, showsAllColumns, firstColumns]);
 
     // Slide changes don't auto-reInit embla (`watchSlides: false`); reInit here
     // whenever the rendered slides change, preserving the scroll position.
     useEffect(() => {
         if (emblaApi) preserveEmblaPosition(emblaApi);
-    }, [emblaApi, books.length, showSkeletons, hasNextPage]);
+    }, [emblaApi, columns, showSkeletons, hasNextPage]);
 
     // A row too short to scroll would otherwise sit against the left gutter with the
-    // rest of a wide screen empty beside it. Asking embla whether it can scroll is
-    // what makes this exact — the answer accounts for slide widths and the viewport,
-    // so it holds at any breakpoint and for any number of books.
-    const [fitsInView, setFitsInView] = useState(false);
+    // rest of a wide screen empty beside it. One that had more pages to come stays at the
+    // left even if they bring nothing: centring it then would move what is being read.
+    const hadNextPage = useRef(false);
+    if (books.length === 0) hadNextPage.current = false;
+    else if (hasNextPage) hadNextPage.current = true;
 
-    // More pages still to come means the row is about to outgrow the screen, so
-    // centring now only buys a jump back to the left once they arrive.
-    const isCentered = !!centerIfShort && fitsInView && !hasNextPage && !isFetchingNextPage;
-
-    useEffect(() => {
-        if (!emblaApi) return;
-
-        const update = () => setFitsInView(!emblaApi.canScrollPrev() && !emblaApi.canScrollNext());
-        update();
-
-        emblaApi.on("reInit", update);
-        emblaApi.on("resize", update);
-        emblaApi.on("select", update);
-
-        return () => {
-            emblaApi.off("reInit", update);
-            emblaApi.off("resize", update);
-            emblaApi.off("select", update);
-        };
-    }, [emblaApi]);
+    const isCentered = !!centerIfShort && books.length > 0 && !hadNextPage.current;
 
     // Centring shrinks the whole section — heading included — to the width of its
     // covers and centres that, so the heading keeps its gutter and lands above the
-    // first cover on its own: the same 1.5rem inset the first slide carries.
+    // first cover on its own: the same 1.5rem inset the first slide carries. A row wider
+    // than the screen takes all of it and has nothing to centre, so the css alone gets it
+    // right, without measuring after it is drawn.
     return (
-        <section className={cn("flex h-fit w-full flex-col gap-4", isCentered && "lg:mx-auto lg:w-fit")}>
+        <section
+            // The covers of a centred row take the place of the ones loading, they don't slide
+            // from theirs.
+            key={showSkeletons ? "loading" : "loaded"}
+            className={cn("flex h-fit w-full flex-col gap-4", isCentered && "lg:mx-auto lg:w-fit lg:max-w-full")}
+        >
             {/* Shown while loading too. Withholding it until the books arrived pushed
                 the whole row down the moment they did, which read as the covers
-                changing size rather than the section gaining a heading. */}
+                changing size rather than the section gaining a heading. The exception is
+                a row that may end up centred: where its heading goes is not known yet. */}
             {typeof title === "string" ? (
-                <h2 className="w-full px-6 text-2xl leading-5 font-bold text-neutral-950/90 dark:text-neutral-50/90">{title}</h2>
+                <h2
+                    className={cn(
+                        "w-full px-6 text-2xl leading-5 font-bold text-neutral-950/90 dark:text-neutral-50/90",
+                        showSkeletons && centerIfShort && "lg:invisible",
+                    )}
+                >
+                    {title}
+                </h2>
             ) : (
                 <div className="w-full px-6">{title}</div>
             )}

@@ -1,21 +1,16 @@
-// Counterpart of `src/server/use/status/useStartReading.ts`. Leaving WANT_TO_READ
-// and entering READING is now a single transaction instead of two chained flows.
-
-import { toWireBook } from "@/convex/map";
+import { toShelvedWireBook, toWireBook } from "@/convex/map";
+import { startReading } from "@/convex/shelves";
+import { useOptimisticMutation } from "@/convex/use/useOptimisticMutation";
 import type { Book } from "@/type/Book";
-import { setOptimisticBookStatus } from "@/convex/use/status/optimistic";
-import { useTrackedMutation } from "@/convex/use/util";
 import { api } from "@convex/_generated/api";
-import { useMutation } from "convex/react";
 
 interface Props {
     book: Book;
 }
 
-export const useStartReading = () => {
-    const startReading = useMutation(api.status.startReading).withOptimisticUpdate((localStore, { book }) => {
-        setOptimisticBookStatus(localStore, { bookId: book.id, status: "READING_NOW" });
-    });
-
-    return useTrackedMutation(({ book }: Props) => startReading({ book: toWireBook(book) }));
-};
+export const useStartReading = () =>
+    useOptimisticMutation(
+        api.status.startReading,
+        ({ book }: Props) => ({ book: toWireBook(book) }),
+        (store, { book }) => startReading(store, toShelvedWireBook(book)),
+    );

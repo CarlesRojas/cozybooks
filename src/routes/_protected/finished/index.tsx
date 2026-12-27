@@ -3,13 +3,13 @@ import { DEFAULT_REPEATS, DEFAULT_SORT, Sort } from "@/component/SortMenu";
 import Star from "@/component/Star";
 import Stats from "@/component/Stats";
 import { REPEATS_STORAGE_KEY, SORT_STORAGE_KEY } from "@/const";
-import { cn } from "@/lib/cn";
+import { preloadQueries } from "@/convex/preload";
 import { useLibraryBooks } from "@/convex/use/useLibraryBooks";
 import type { Book } from "@/type/Book";
 import { LibraryType } from "@/type/Library";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef } from "react";
-import { isIOS } from "react-device-detect";
+import { api } from "@convex/_generated/api";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useEffect, useMemo } from "react";
 
 interface Group {
     key: string;
@@ -42,17 +42,14 @@ const write = (key: string, value: unknown) => {
 const isSort = (value: unknown): value is Sort => Object.values(Sort).includes(value as Sort);
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
-// The stored view is applied before the page renders, so arriving from another tab
-// shows it straight away instead of rendering the defaults and correcting itself a
-// moment later. Storage only exists in the browser, so on a server-rendered first
-// load this does nothing and the component's effect restores instead — that path
-// still blinks, but it is a cold start rather than a tab switch.
+// The stored view is applied before the page renders, so it is there from the first paint
+// instead of rendering the defaults and correcting itself a moment later.
 const restoreStoredView = (search: { sort?: Sort; repeats?: boolean }) => {
-    if (typeof window === "undefined") return;
-
     const sort = search.sort === undefined ? readStored(SORT_STORAGE_KEY, isSort) : null;
     const repeats = search.repeats === undefined ? readStored(REPEATS_STORAGE_KEY, isBoolean) : null;
-    if (sort === null && repeats === null) return;
+
+    // What renders anyway needs no redirect, which would also lose the scroll when coming back.
+    if ((sort ?? DEFAULT_SORT) === DEFAULT_SORT && (repeats ?? DEFAULT_REPEATS) === DEFAULT_REPEATS) return;
 
     throw redirect({
         to: "/finished",
@@ -63,6 +60,9 @@ const restoreStoredView = (search: { sort?: Sort; repeats?: boolean }) => {
 
 export const Route = createFileRoute("/_protected/finished/")({
     component: RouteComponent,
+    // How it is sorted is only known on the device.
+    ssr: false,
+    loader: () => preloadQueries([[api.library.getBooks, { type: LibraryType.FINISHED }]]),
     // Never while preloading. Hovering a link runs this too (`defaultPreload:
     // "intent"`), and a redirect thrown from a preload navigates on its own — the tab
     // moves under a pointer that only passed over it, and does so while whatever the
@@ -75,7 +75,6 @@ export const Route = createFileRoute("/_protected/finished/")({
 
 function RouteComponent() {
     const { sort: urlSort, repeats: urlRepeats } = Route.useSearch();
-    const navigate = useNavigate();
 
     // url, then storage, then the default. The url decides what is rendered — it is
     // what the sort menu writes and what a shared link carries — and storage only
@@ -83,45 +82,22 @@ function RouteComponent() {
     // an absent param has to stay distinguishable from a chosen one.
     const sort = urlSort ?? DEFAULT_SORT;
     const repeats = urlRepeats ?? DEFAULT_REPEATS;
-    const hasRestored = useRef(false);
 
     useEffect(() => {
-        // `beforeLoad` has already restored the stored view on every navigation the
-        // browser makes. It can't on a server-rendered first load, where storage
-        // doesn't exist yet, so that one case is caught here instead.
-        if (!hasRestored.current) {
-            hasRestored.current = true;
-
-            const storedSort = urlSort === undefined ? readStored(SORT_STORAGE_KEY, isSort) : null;
-            const storedRepeats = urlRepeats === undefined ? readStored(REPEATS_STORAGE_KEY, isBoolean) : null;
-
-            if (storedSort !== null || storedRepeats !== null) {
-                // Storing is skipped this pass: the url is about to change, and this
-                // effect runs again with the restored values.
-                navigate({
-                    to: "/finished",
-                    search: { sort: storedSort ?? urlSort, repeats: storedRepeats ?? urlRepeats },
-                    replace: true,
-                });
-                return;
-            }
-        }
-
         write(SORT_STORAGE_KEY, sort);
         write(REPEATS_STORAGE_KEY, repeats);
-    }, [urlSort, urlRepeats, sort, repeats, navigate]);
+    }, [sort, repeats]);
 
     const finishedBooks = useLibraryBooks({ type: LibraryType.FINISHED });
 
     const sortedBooks = useMemo(
         () =>
-            finishedBooks.data?.items.sort((a, b) => {
+            // Copied first: the list belongs to what is saved. The dates come in order.
+            finishedBooks.data?.items.slice().sort((a, b) => {
                 if (sort === Sort.BOOK) return a.title.localeCompare(b.title);
                 else if (sort === Sort.DATE) {
-                    const aFinishedDate = a.finished?.sort((newA, newB) => newA.timestamp.getTime() - newB.timestamp.getTime())[0]
-                        .timestamp;
-                    const bFinishedDate = b.finished?.sort((newA, newB) => newA.timestamp.getTime() - newB.timestamp.getTime())[0]
-                        .timestamp;
+                    const aFinishedDate = a.finished?.at(0)?.timestamp;
+                    const bFinishedDate = b.finished?.at(0)?.timestamp;
                     if (!aFinishedDate) return 1;
                     if (!bFinishedDate) return -1;
                     return bFinishedDate.getTime() - aFinishedDate.getTime();
@@ -151,16 +127,13 @@ function RouteComponent() {
             // With repeats on, a book shows in every year it was finished (once per
             // year); otherwise only in the year of its first read.
             if (sort === Sort.DATE && repeats && book.finished && book.finished.length > 0) {
-                book.finished.forEach((finished) => addToGroup(finished.timestamp.toLocaleDateString("en", { year: "numeric" }), book));
+                book.finished.forEach((finished) => addToGroup(finished.timestamp.getFullYear().toString(), book));
                 return;
             }
 
             const keyMap: Record<Sort, string> = {
                 [Sort.BOOK]: book.title.length > 0 && /^[a-zA-Z]/.test(book.title[0]) ? book.title[0].toUpperCase() : "#",
-                [Sort.DATE]:
-                    book.finished
-                        ?.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())[0]
-                        .timestamp.toLocaleDateString("en", { year: "numeric" }) ?? "Unknown",
+                [Sort.DATE]: book.finished?.at(0)?.timestamp.getFullYear().toString() ?? "Unknown",
                 [Sort.RATING]: (book.rating?.[0]?.rating ?? "Unrated").toString(),
             };
 
@@ -182,10 +155,7 @@ function RouteComponent() {
     );
 
     return (
-        <main
-            suppressHydrationWarning
-            className={cn("relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-5 pb-12 lg:pt-25", isIOS && "mb-24")}
-        >
+        <main className="ios:mb-24 relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-5 pb-12 lg:pt-25">
             <div className="flex h-fit w-full grow flex-col gap-6 py-4">
                 {finishedBooks.data && <Stats books={finishedBooks.data.items} />}
 

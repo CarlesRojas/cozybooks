@@ -1,8 +1,6 @@
-// Small helpers shared by the Convex hooks. They keep the familiar
-// `{ data, isLoading }` / `{ mutate, isPending, isError }` ergonomics while being
-// backed entirely by Convex (reactive queries + optimistic updates), so components
-// don't need TanStack Query or manual cache invalidation anymore.
+// Small helpers shared by the Convex hooks.
 
+import { onClear } from "@/convex/savedQueries";
 import { useAction } from "convex/react";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,52 +38,6 @@ export const useTrackedMutation = <TVars>(run: (vars: TVars) => Promise<unknown>
     return { mutate, isPending: pendingCount > 0, isError };
 };
 
-export interface ActionQueryResult<TData> {
-    data: TData | undefined;
-    isLoading: boolean;
-    isError: boolean;
-}
-
-// Runs a Convex action as a read (used for the Google Books API calls, which can't
-// be reactive queries). Refetches when the args change and keeps the previous data
-// visible while the next page loads, like `keepPreviousData` did.
-export const useActionQuery = <TAction extends FunctionReference<"action", "public">>(
-    action: TAction,
-    args: FunctionArgs<TAction> | "skip",
-): ActionQueryResult<FunctionReturnType<TAction>> => {
-    const run = useAction(action);
-    const [state, setState] = useState<{ key: string | null; data?: FunctionReturnType<TAction>; isError: boolean }>({
-        key: null,
-        isError: false,
-    });
-
-    const key = args === "skip" ? null : JSON.stringify(args);
-
-    useEffect(() => {
-        if (args === "skip" || key === null) return;
-
-        let cancelled = false;
-
-        run(args)
-            .then((data) => {
-                if (!cancelled) setState((prev) => ({ ...prev, key, data, isError: false }));
-            })
-            .catch(() => {
-                if (!cancelled) setState((prev) => ({ ...prev, key, isError: true }));
-            });
-
-        return () => {
-            cancelled = true;
-        };
-    }, [key, run]);
-
-    return {
-        data: state.data,
-        isLoading: key !== null && state.key !== key,
-        isError: state.isError,
-    };
-};
-
 export interface InfiniteActionQueryResult<TPage> {
     pages: Array<TPage>;
     isLoading: boolean;
@@ -111,6 +63,22 @@ const pageInfo = (pages: Array<PagedWire>): { loadedCount: number; lastPage: Pag
 // accumulates pages instead. `fetchNextPage` appends the next `pageSize` items, and
 // the list resets when the args change — nothing is reported while the first page of
 // the new args loads, so a new search never shows the previous one's results.
+//
+// The pages of the last searches stay in memory for a while, so coming back from a book
+// finds the list as it was instead of searching again.
+const KEEP_PAGES_MS = 10 * 60 * 1000;
+const keptPages = new Map<string, { pages: Array<unknown>; keptAt: number }>();
+
+const readKeptPages = (key: string | null) => {
+    const kept = key === null ? undefined : keptPages.get(key);
+    return kept && Date.now() - kept.keptAt < KEEP_PAGES_MS ? kept.pages : undefined;
+};
+
+// The reader's own books are among the results, so changing one makes the old searches wrong.
+export const forgetSearches = () => keptPages.clear();
+
+onClear(forgetSearches);
+
 export const useInfiniteActionQuery = <TAction extends FunctionReference<"action", "public">>(
     action: TAction,
     baseArgs: Omit<FunctionArgs<TAction>, "maxResults" | "startIndex"> | "skip",
@@ -124,7 +92,14 @@ export const useInfiniteActionQuery = <TAction extends FunctionReference<"action
         pages: Array<FunctionReturnType<TAction>>;
         isError: boolean;
         isFetchingNextPage: boolean;
-    }>({ key: null, pages: [], isError: false, isFetchingNextPage: false });
+    }>(() => {
+        const kept = readKeptPages(key) as Array<FunctionReturnType<TAction>> | undefined;
+        return { key: kept ? key : null, pages: kept ?? [], isError: false, isFetchingNextPage: false };
+    });
+
+    useEffect(() => {
+        if (state.key !== null && state.pages.length > 0) keptPages.set(state.key, { pages: state.pages, keptAt: Date.now() });
+    }, [state.key, state.pages]);
 
     const baseArgsRef = useRef(baseArgs);
     baseArgsRef.current = baseArgs;
@@ -134,7 +109,10 @@ export const useInfiniteActionQuery = <TAction extends FunctionReference<"action
 
     useEffect(() => {
         const args = baseArgsRef.current;
-        if (key === null || args === "skip") return;
+        if (key === null || args === "skip" || stateRef.current.key === key) return;
+
+        const kept = readKeptPages(key) as Array<FunctionReturnType<TAction>> | undefined;
+        if (kept) return setState({ key, pages: kept, isError: false, isFetchingNextPage: false });
 
         let cancelled = false;
 
@@ -192,7 +170,3 @@ export const useInfiniteActionQuery = <TAction extends FunctionReference<"action
         fetchNextPage: () => void fetchNextPage(),
     };
 };
-
-// Convex documents can't be created client-side, so optimistic inserts need a
-// placeholder id until the server round trip completes.
-export const optimisticId = <TId extends string>(): TId => `optimistic-${crypto.randomUUID()}` as TId;

@@ -17,11 +17,11 @@ const RelatedBooks = ({ book }: Props) => {
 
     // Nothing to say when an author has written only this book, so the section stays
     // out of the page rather than sitting there empty.
-    if (!relatedBooks.data || relatedBooks.data.items.length === 0) return null;
+    if (!relatedBooks || relatedBooks.length === 0) return null;
 
     return (
         <div className="-mx-6 w-[calc(100%+3rem)]">
-            <BookCarousel title="Related books" books={relatedBooks.data.items} centerIfShort />
+            <BookCarousel title="Related books" books={relatedBooks} centerIfShort />
         </div>
     );
 };

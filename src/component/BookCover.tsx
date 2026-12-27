@@ -1,4 +1,5 @@
 import WantToReadButton from "@/component/WantToReadButton";
+import { setPreview } from "@/convex/previews";
 import { cn } from "@/lib/cn";
 import { getBiggestBookImage } from "@/lib/util";
 import type { Book } from "@/type/Book";
@@ -6,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { faBook } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { ReactNode } from "react";
-import { useMemo, useRef, useState } from "react";
+import { memo, useState } from "react";
 
 export interface Props {
     book: Book;
@@ -17,20 +18,31 @@ export interface Props {
     wantToRead?: boolean;
 }
 
-const BookCover = ({ book, maxWidth, linkToBook, wantToRead, ...props }: Props) => {
-    const biggestImage = useRef(getBiggestBookImage(book));
+// The images to try, best first.
+const getSources = (book: Book) => {
+    const biggest = getBiggestBookImage(book);
+    if (!biggest) return [];
 
-    const scaledImage = useMemo(() => {
-        if (!biggestImage.current) return null;
+    const id = new URLSearchParams(biggest.split("?")[1]).get("id");
+    const scaled = id && `https://books.google.com/books/publisher/content/images/frontcover/${id}?fife=w400-h616&source=gbs_api`;
 
-        const imageParams = new URLSearchParams(biggestImage.current.split("?")[1]);
-        const id = imageParams.get("id");
-        if (!id) return null;
+    return scaled ? [scaled, biggest] : [biggest];
+};
 
-        return `https://books.google.com/books/publisher/content/images/frontcover/${id}?fife=w400-h616&source=gbs_api`;
-    }, [biggestImage]);
+const BookCover = memo(({ book, maxWidth, linkToBook, wantToRead }: Props) => {
+    const [failedSources, setFailedSources] = useState<Array<string>>([]);
+    const src = getSources(book).find((source) => !failedSources.includes(source));
 
-    const [src, setSrc] = useState(scaledImage ?? biggestImage.current);
+    const [loadedSrc, setLoadedSrc] = useState<string>();
+
+    const onError = () => src && setFailedSources((sources) => [...sources, src]);
+
+    // An image in the server's html can finish before React is there to hear about it.
+    const checkImage = (image: HTMLImageElement | null) => {
+        if (!image?.complete || !image.currentSrc) return;
+        if (image.naturalWidth > 0) setLoadedSrc(src);
+        else onError();
+    };
 
     const container = (children: ReactNode) =>
         linkToBook ? (
@@ -39,7 +51,7 @@ const BookCover = ({ book, maxWidth, linkToBook, wantToRead, ...props }: Props) 
                 params={{ bookId: book.id }}
                 className="aspect-book group relative block w-full cursor-pointer focus-visible:outline-none"
                 resetScroll
-                {...props}
+                onClick={() => setPreview(book)}
             >
                 {children}
             </Link>
@@ -49,10 +61,14 @@ const BookCover = ({ book, maxWidth, linkToBook, wantToRead, ...props }: Props) 
 
     return container(
         <>
-            <div
-                className="skeleton absolute inset-0 -z-20 h-full w-full rounded-[22px]"
-                style={{ viewTransitionName: `bookCover-bg-${book.id}` }}
-            />
+            {/* Gone once the image covers it: its pulse never stops, and a long shelf
+                would keep hundreds of them going where nobody sees them. */}
+            {(!src || loadedSrc !== src) && (
+                <div
+                    className="skeleton absolute inset-0 -z-20 h-full w-full rounded-[22px]"
+                    style={{ viewTransitionName: `bookCover-bg-${book.id}` }}
+                />
+            )}
 
             {/* The cover's light, and only on the cover's own page — in a list it would
                 fire on hover and light up whichever book the pointer crossed. Blurred
@@ -67,7 +83,6 @@ const BookCover = ({ book, maxWidth, linkToBook, wantToRead, ...props }: Props) 
                     height={200 * 1.54}
                     src={src}
                     alt={book.title}
-                    onError={() => setSrc(biggestImage.current)}
                 />
             )}
 
@@ -80,9 +95,13 @@ const BookCover = ({ book, maxWidth, linkToBook, wantToRead, ...props }: Props) 
                     style={{ viewTransitionName: `bookCover-${book.id}` }}
                     width={maxWidth ?? 400}
                     height={(maxWidth ?? 400) * 1.54}
+                    ref={checkImage}
+                    // Before `src`: set after it, the browser has already started loading.
+                    loading={linkToBook ? "lazy" : undefined}
                     src={src}
                     alt={book.title}
-                    onError={() => setSrc(biggestImage.current)}
+                    onLoad={() => setLoadedSrc(src)}
+                    onError={onError}
                 />
             )}
 
@@ -119,6 +138,8 @@ const BookCover = ({ book, maxWidth, linkToBook, wantToRead, ...props }: Props) 
             {wantToRead && <WantToReadButton book={book} />}
         </>,
     );
-};
+});
+
+BookCover.displayName = "BookCover";
 
 export default BookCover;

@@ -1,29 +1,27 @@
-// Counterpart of `src/server/use/unreleasedBook/useAddUnreleasedBook.ts`.
-
-import { optimisticId, useTrackedMutation } from "@/convex/use/util";
+import { pendingId } from "@/convex/shelves";
+import { useOptimisticMutation } from "@/convex/use/useOptimisticMutation";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { useMutation } from "convex/react";
 
 interface Props {
     name: string;
 }
 
-export const useAddUnreleasedBook = () => {
-    const add = useMutation(api.unreleasedBooks.add).withOptimisticUpdate((localStore, { name }) => {
-        const current = localStore.getQuery(api.unreleasedBooks.list, {});
-        if (current === undefined) return;
+export const useAddUnreleasedBook = () =>
+    useOptimisticMutation(
+        api.unreleasedBooks.add,
+        ({ name }: Props) => ({ name }),
+        (store, { name }) => {
+            const current = store.getQuery(api.unreleasedBooks.list, {});
+            if (!current) return;
 
-        // `userId` is on the wire row because the query returns what the table holds;
-        // the optimistic stand-in copies it off a row already on screen, or is empty
-        // when this is the first one.
-        const optimistic = { id: optimisticId<Id<"unreleasedBooks">>(), userId: current[0]?.userId ?? "", name };
-        localStore.setQuery(
-            api.unreleasedBooks.list,
-            {},
-            [...current, optimistic].sort((a, b) => a.name.localeCompare(b.name)),
-        );
-    });
-
-    return useTrackedMutation(({ name }: Props) => add({ name }));
-};
+            const added = { id: pendingId<Id<"unreleasedBooks">>(name), userId: "", name };
+            const others = current.filter(({ id }) => id !== added.id);
+            // The order of the server's index: by code unit, not by language.
+            store.setQuery(
+                api.unreleasedBooks.list,
+                {},
+                [...others, added].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+            );
+        },
+    );

@@ -2,29 +2,40 @@
 // its rating and its finished dates go in the same Convex transaction, and its cover
 // blob follows once the row is gone.
 
+import { updateSaved } from "@/convex/savedQueries";
+import { removeOwnBook } from "@/convex/shelves";
+import { forgetSearches, useTrackedMutation } from "@/convex/use/util";
 import { deleteCover } from "@/lib/blob";
-import { useTrackedMutation } from "@/convex/use/util";
 import { api } from "@convex/_generated/api";
-import { useMutation } from "convex/react";
+import { useConvex } from "convex/react";
+import { useCallback } from "react";
 
 interface Props {
     bookId: string;
 }
 
 export const useDeleteCustomBook = () => {
-    const remove = useMutation(api.customBooks.remove).withOptimisticUpdate((localStore, { bookId }) => {
-        const current = localStore.getQuery(api.customBooks.list, {});
-        if (current === undefined) return;
+    const client = useConvex();
 
-        localStore.setQuery(
-            api.customBooks.list,
-            {},
-            current.filter((book) => book.id !== bookId),
-        );
-    });
+    const run = useCallback(
+        async ({ bookId }: Props) => {
+            const undo = updateSaved((store) => removeOwnBook(store, bookId));
+            forgetSearches();
 
-    return useTrackedMutation(async ({ bookId }: Props) => {
-        const { discardedCoverUrl } = await remove({ bookId });
-        if (discardedCoverUrl) void deleteCover(discardedCoverUrl);
-    });
+            try {
+                const { discardedCoverUrl } = await client.mutation(
+                    api.customBooks.remove,
+                    { bookId },
+                    { optimisticUpdate: (store) => removeOwnBook(store, bookId) },
+                );
+                if (discardedCoverUrl) void deleteCover(discardedCoverUrl);
+            } catch (error) {
+                undo();
+                throw error;
+            }
+        },
+        [client],
+    );
+
+    return useTrackedMutation(run);
 };

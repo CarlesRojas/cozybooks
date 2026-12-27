@@ -32,7 +32,10 @@ export const Route = createRootRoute({
             { charSet: "utf-8" },
             {
                 name: "viewport",
-                content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content",
+                // The minimum keeps a phone from zooming out, for a moment, over content wider
+                // than the screen, which moves everything fixed to it.
+                content:
+                    "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content",
             },
             // The colour of the status bar above the Android app. Light because that is
             // what a document with no `dark` class on it renders as; `ThemeProvider`

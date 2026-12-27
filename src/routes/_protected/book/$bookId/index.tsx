@@ -10,6 +10,7 @@ import { Button } from "@/component/ui/button";
 import { preloadBook } from "@/convex/preload";
 import { SeedsProvider } from "@/convex/seeds";
 import { useBook } from "@/convex/use/book/useBook";
+import { useFinishedDates } from "@/convex/use/finished/useFinishedDates";
 import { convertHtmlToReact } from "@hedgedoc/html-to-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { faPenToSquare } from "@fortawesome/free-solid-svg-icons";
@@ -34,6 +35,11 @@ function BookPage() {
     // below that, so it only waits for its own.
     const { data: book, isComplete } = useBook({ bookId });
 
+    // The dates go above the description, so it does not appear before them only to be pushed
+    // down. They nearly always arrive together.
+    const { data: finishedDates } = useFinishedDates({ bookId });
+    const showsDetails = isComplete && !!finishedDates;
+
     if (book === null) return <NotFound type={NotFoundType.BOOK} />;
     if (!book)
         return (
@@ -50,7 +56,7 @@ function BookPage() {
     // reader who owns it.
     const isOwnBook = !!book.ownerId;
 
-    const categorySet = new Set((isComplete ? categories : null)?.flatMap((c) => c.split("/").map((category) => category.trim())) ?? []);
+    const categorySet = new Set((showsDetails ? categories : null)?.flatMap((c) => c.split("/").map((category) => category.trim())) ?? []);
 
     return (
         <main className="ios:mb-28 relative mb-24 flex h-fit w-full flex-col gap-6 p-6 lg:pt-25">
@@ -88,7 +94,7 @@ function BookPage() {
 
                 <FinishedOn book={book} />
 
-                {isComplete && description && (
+                {showsDetails && description && (
                     <div className="prose prose-neutral bg-neutral-150 dark:prose-invert dark:bg-neutral-850 flex w-fit flex-col items-center rounded-3xl px-4 pt-1 pb-5 sm:px-6 sm:pt-2 sm:pb-6">
                         <ShowMore truncate={256} expandText="Expand description" collapseText="Collapse description">
                             {convertHtmlToReact(description)}
@@ -104,8 +110,6 @@ function BookPage() {
                     ))}
                 </div>
 
-                {isComplete && !isOwnBook && <RelatedBooks book={book} />}
-
                 {isOwnBook && (
                     <Button asChild variant="glass" className="mt-8">
                         <Link to="/custom/$bookId" params={{ bookId: book.id }}>
@@ -115,9 +119,7 @@ function BookPage() {
                     </Button>
                 )}
 
-                {/* The gap the tags used to carry below them, now setting the link
-                    apart from the related books instead. */}
-                {isComplete && previewLink && !isOwnBook && (
+                {showsDetails && previewLink && !isOwnBook && (
                     <Button asChild variant="ghost" className="group mt-8">
                         <Link to={previewLink} target="_blank" rel="noopener noreferrer">
                             <div
@@ -137,6 +139,9 @@ function BookPage() {
                         </Link>
                     </Button>
                 )}
+
+                {/* The last thing on the page, because it is also the last to arrive. */}
+                {showsDetails && !isOwnBook && <RelatedBooks book={book} />}
             </div>
         </main>
     );

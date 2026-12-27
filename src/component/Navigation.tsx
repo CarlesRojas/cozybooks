@@ -95,8 +95,12 @@ const Navigation = ({ isAuthenticated, sort, repeats }: Props) => {
 
                 {indicator && (
                     <div
-                        className="spring pointer-events-none absolute z-30 rounded-full bg-neutral-600/60 transition-[left,top,width,height] dark:bg-neutral-400/50"
-                        style={indicator}
+                        className="spring pointer-events-none absolute top-0 left-0 z-30 rounded-full bg-neutral-600/60 transition-[transform,width,height] dark:bg-neutral-400/50"
+                        style={{
+                            transform: `translate(${indicator.left}px, ${indicator.top}px)`,
+                            width: indicator.width,
+                            height: indicator.height,
+                        }}
                     />
                 )}
 

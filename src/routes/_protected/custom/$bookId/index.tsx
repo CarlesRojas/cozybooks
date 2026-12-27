@@ -20,8 +20,7 @@ function RouteComponent() {
     if (data) lastBook.current = data;
     const book = data ?? lastBook.current;
 
-    if (book === undefined) return null;
-    if (!book?.ownerId) return <NotFound type={NotFoundType.BOOK} />;
+    if (book !== undefined && !book?.ownerId) return <NotFound type={NotFoundType.BOOK} />;
 
     return (
         <main className="ios:mb-28 relative mb-24 flex h-fit w-full flex-col gap-6 py-6 lg:pt-25">
@@ -31,7 +30,7 @@ function RouteComponent() {
 
             {/* Keyed by the book so switching between two custom books remounts the
                 form: its fields take their starting values on mount only. */}
-            <CustomBookForm key={book.id} book={book} />
+            {book && <CustomBookForm key={book.id} book={book} />}
         </main>
     );
 }

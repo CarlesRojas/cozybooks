@@ -37,7 +37,7 @@ const LibraryButton = ({ book }: Props) => {
 
     const container = (children: ReactNode) => (
         <div className="flex w-full flex-col items-center justify-center gap-4">
-            <div className="flex w-full flex-wrap items-center justify-center gap-3">{children}</div>
+            <div className="flex min-h-12 w-full flex-wrap items-center justify-center gap-3">{children}</div>
 
             {isError && (
                 <p className="max-w-[30rem] text-center text-sm font-semibold tracking-wide text-pretty text-red-500">
@@ -47,7 +47,7 @@ const LibraryButton = ({ book }: Props) => {
         </div>
     );
 
-    if (!bookStatus.data || !finishedDates.data) return null;
+    if (!bookStatus.data || !finishedDates.data) return container(null);
 
     // Short imperative labels, with playback icons to match: reading is something you
     // start, pause and finish. The one to keep honest is the reading state's secondary

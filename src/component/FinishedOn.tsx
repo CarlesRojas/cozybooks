@@ -7,6 +7,7 @@ import { useCreateFinishedDate } from "@/convex/use/finished/useCreateFinishedDa
 import { useDeleteFinishedDate } from "@/convex/use/finished/useDeleteFinishedDate";
 import { useFinishedDates } from "@/convex/use/finished/useFinishedDates";
 import { useUpdateFinishedDate } from "@/convex/use/finished/useUpdateFinishedDate";
+import { useIsHydrated } from "@/hook/useIsHydrated";
 import type { Book } from "@/type/Book";
 import { faPlus, faTrash, faUpload } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -34,6 +35,9 @@ const months: Record<number, string> = {
 
 const FinishedOn = ({ book }: Props) => {
     const finishedDates = useFinishedDates({ bookId: book.id });
+
+    // The server does not know the reader's time zone, which can change the month.
+    const timeZone = useIsHydrated() ? undefined : "UTC";
 
     const updateFinishedDate = useUpdateFinishedDate();
     const deleteFinishedDate = useDeleteFinishedDate();
@@ -125,6 +129,7 @@ const FinishedOn = ({ book }: Props) => {
                                     {finishedDate.timestamp.toLocaleDateString("en", {
                                         year: "numeric",
                                         month: "long",
+                                        timeZone,
                                     })}
                                 </p>
                             </Button>

@@ -44,17 +44,15 @@ const Settings = () => {
             </Button>
 
             <DropdownMenuContent className="mx-2 my-3">
-                {/* Unknown only for a moment, the first time on this device. */}
-                {user && (
-                    <DropdownMenuLabel className="flex items-center gap-4">
-                        <Avatar>
-                            <AvatarImage src={user.image} />
-                            <AvatarFallback className="uppercase">{user.name[0]}</AvatarFallback>
-                        </Avatar>
+                {/* The name is unknown only for a moment, the first time on this device. */}
+                <DropdownMenuLabel className="flex items-center gap-4">
+                    <Avatar>
+                        <AvatarImage src={user?.image} />
+                        <AvatarFallback className="uppercase">{user?.name[0]}</AvatarFallback>
+                    </Avatar>
 
-                        {`Hi ${user.name.split(" ").slice(0, 2).join(" ")}!`}
-                    </DropdownMenuLabel>
-                )}
+                    {user ? `Hi ${user.name.split(" ").slice(0, 2).join(" ")}!` : "Hi!"}
+                </DropdownMenuLabel>
 
                 <DropdownMenuSeparator />
 

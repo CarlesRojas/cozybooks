@@ -26,21 +26,27 @@ export const Route = createFileRoute("/_protected/reading/")({
 });
 
 function Reading() {
-    const readingBooks = useLibraryBooks({ type: LibraryType.READING });
-    const toReadBooks = useLibraryBooks({ type: LibraryType.TO_READ });
-    const unreleasedBooks = useUnreleasedBooks();
+    const { data: savedReading } = useLibraryBooks({ type: LibraryType.READING });
+    const { data: savedToRead } = useLibraryBooks({ type: LibraryType.TO_READ });
+    const { data: savedUnreleased } = useUnreleasedBooks();
+
+    // From top to bottom, so a section that arrives late never pushes down one already there.
+    // Without books, what the first one says depends on the second.
+    const reading = savedToRead || savedReading?.items.length ? savedReading?.items : undefined;
+    const toRead = reading && savedToRead?.items;
+    const unreleasedBooks = toRead && savedUnreleased;
 
     return (
         <main className="ios:mb-24 relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-5 pb-12 lg:pt-25">
             <div className="flex h-fit w-full grow flex-col gap-6 pt-8 pb-4">
-                {readingBooks.data && (
+                {reading && (
                     <BookCarousel
                         title="Reading"
-                        books={readingBooks.data.items}
+                        books={reading}
                         noBooksChildren={
                             <div className="flex flex-col gap-4">
                                 <p className="font-medium tracking-wide opacity-80">
-                                    {toReadBooks.data && toReadBooks.data.items.length
+                                    {toRead?.length
                                         ? "This is a little empty. Select on any of the books below and click 'Start Reading'."
                                         : "This is a little empty. You can start by searching for books."}
                                 </p>
@@ -56,13 +62,9 @@ function Reading() {
                     />
                 )}
 
-                {toReadBooks.data && toReadBooks.data.items.length > 0 && (
-                    <BookCarousel title="Want to read" books={toReadBooks.data.items} />
-                )}
+                {toRead && toRead.length > 0 && <BookCarousel title="Want to read" books={toRead} />}
 
-                {unreleasedBooks.data && (
-                    <UnreleasedBookList unreleasedBooks={unreleasedBooks.data} stickyClassName="top-0 pt-3 lg:top-25" />
-                )}
+                {unreleasedBooks && <UnreleasedBookList unreleasedBooks={unreleasedBooks} stickyClassName="top-0 pt-3 lg:top-25" />}
             </div>
         </main>
     );

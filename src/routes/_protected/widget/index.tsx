@@ -1,4 +1,5 @@
 import { Button } from "@/component/ui/button";
+import { cn } from "@/lib/cn";
 import { useSavedQuery } from "@/convex/use/useSavedQuery";
 import { api } from "@convex/_generated/api";
 import { faLinkSlash, faSpinner, faTableCellsLarge } from "@fortawesome/free-solid-svg-icons";
@@ -73,11 +74,17 @@ function RouteComponent() {
 
                 {isAndroid && (
                     <>
-                        <p className="font-medium tracking-wide opacity-60">
-                            {isConnected
-                                ? "The widget can show your shelves. Having trouble? Connect again to give it a fresh start."
-                                : "Connecting lets the widget show your shelves. It can only read them, and you can disconnect whenever you want."}
-                        </p>
+                        {/* Both take the space, so what is below stays put when the
+                            answer arrives or the widget is disconnected. */}
+                        <div className="grid font-medium tracking-wide opacity-60 *:col-start-1 *:row-start-1">
+                            <p className={cn(!isConnected && "invisible")}>
+                                The widget can show your shelves. Having trouble? Connect again to give it a fresh start.
+                            </p>
+                            <p className={cn(isConnected && "invisible")}>
+                                Connecting lets the widget show your shelves. It can only read them, and you can disconnect whenever you
+                                want.
+                            </p>
+                        </div>
 
                         <div className="flex flex-wrap items-center gap-3">
                             <Button onClick={onConnect} disabled={isConnecting}>

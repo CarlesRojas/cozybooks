@@ -47,7 +47,9 @@ const isBoolean = (value: unknown): value is boolean => typeof value === "boolea
 const restoreStoredView = (search: { sort?: Sort; repeats?: boolean }) => {
     const sort = search.sort === undefined ? readStored(SORT_STORAGE_KEY, isSort) : null;
     const repeats = search.repeats === undefined ? readStored(REPEATS_STORAGE_KEY, isBoolean) : null;
-    if (sort === null && repeats === null) return;
+
+    // What renders anyway needs no redirect, which would also lose the scroll when coming back.
+    if ((sort ?? DEFAULT_SORT) === DEFAULT_SORT && (repeats ?? DEFAULT_REPEATS) === DEFAULT_REPEATS) return;
 
     throw redirect({
         to: "/finished",

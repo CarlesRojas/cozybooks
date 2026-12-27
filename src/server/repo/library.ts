@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { library, libraryInsertSchema } from "@/server/db/schema";
-import { BookSchema, VolumesResultSchema } from "@/type/Book";
+import { BookSchema, VolumesResultSchema } from "@/server/schema";
 import type { LibraryType } from "@/type/Library";
 import { createServerFn } from "@tanstack/react-start";
 import { and, count, eq } from "drizzle-orm";

@@ -3,15 +3,12 @@ import type { Sort } from "@/component/SortMenu";
 import SortMenu from "@/component/SortMenu";
 import { Button } from "@/component/ui/button";
 import { cn } from "@/lib/cn";
-import { NAVIGATION_BLOCK_MS } from "@/const";
 import { NO_NAVBAR_ROUTES, Route } from "@/type/Route";
-import { Link, useLocation, useRouterState } from "@tanstack/react-router";
-import { motion } from "framer-motion";
+import { Link, useLocation } from "@tanstack/react-router";
 import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { ReactElement } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isIOS } from "react-device-detect";
+import { useLayoutEffect, useRef, useState } from "react";
 
 interface Props {
     // Whether there is a session at all, which is all the navigation needs to know.
@@ -34,30 +31,10 @@ const Navigation = ({ isAuthenticated, sort, repeats }: Props) => {
 
     const showSortButton = location.pathname === Route.FINISHED;
 
-    // A tab is unclickable just after another one is picked: routes resolve their data
-    // before rendering, so switching again mid-load leaves two navigations racing for
-    // the same view and the loser can win. Only for a moment though — the window that
-    // matters is a second tap arriving on top of the first, and holding the block for
-    // a whole slow load would make the navigation feel broken instead.
-    const isNavigating = useRouterState({ select: (state) => state.status === "pending" });
-    const [isBlocked, setIsBlocked] = useState(false);
-
-    useEffect(() => {
-        if (!isNavigating) {
-            setIsBlocked(false);
-            return;
-        }
-
-        setIsBlocked(true);
-        const timeout = setTimeout(() => setIsBlocked(false), NAVIGATION_BLOCK_MS);
-
-        return () => clearTimeout(timeout);
-    }, [isNavigating]);
-
     // The indicator is positioned from DOM measurements local to the pill instead
-    // of a framer-motion shared layout animation: shared layouts measure in page
-    // coordinates, and the scroll reset on navigation made the indicator animate
-    // vertically. Local offsets are immune to page scroll.
+    // of page coordinates: the scroll reset on navigation would make the indicator
+    // animate vertically. Local offsets are immune to page scroll. Until they are
+    // measured, which takes JavaScript, the active tab paints its own background.
     const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
     const pillRef = useRef<HTMLDivElement | null>(null);
     const [indicator, setIndicator] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
@@ -82,14 +59,11 @@ const Navigation = ({ isAuthenticated, sort, repeats }: Props) => {
     if (NO_NAVBAR_ROUTES.includes(location.pathname as Route) || !isAuthenticated) return null;
 
     return (
-        <motion.nav
+        <nav
             className={cn(
-                "fixed inset-x-0 bottom-0 z-40 flex h-20 w-full items-center justify-center gap-2 px-4",
+                "animate-in fade-in max-lg:ios:bottom-4 fixed inset-x-0 bottom-0 z-40 flex h-20 w-full items-center justify-center gap-2 px-4 duration-300",
                 "lg:top-6 lg:bottom-auto lg:h-fit lg:justify-normal lg:gap-3 lg:px-6",
-                isIOS && "bottom-4 lg:bottom-auto",
             )}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
         >
             <div
                 ref={pillRef}
@@ -120,11 +94,9 @@ const Navigation = ({ isAuthenticated, sort, repeats }: Props) => {
                 </Link>
 
                 {indicator && (
-                    <motion.div
-                        className="pointer-events-none absolute z-30 rounded-full bg-neutral-600/60 dark:bg-neutral-400/50"
-                        initial={false}
-                        animate={{ left: indicator.left, top: indicator.top, width: indicator.width, height: indicator.height }}
-                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    <div
+                        className="spring pointer-events-none absolute z-30 rounded-full bg-neutral-600/60 transition-[left,top,width,height] dark:bg-neutral-400/50"
+                        style={indicator}
                     />
                 )}
 
@@ -136,7 +108,7 @@ const Navigation = ({ isAuthenticated, sort, repeats }: Props) => {
                         className={cn(
                             "group relative grow px-3 hover:text-black sm:grow-0 sm:px-4 lg:px-5 hover:dark:text-white",
                             route === location.pathname && "!text-neutral-50",
-                            isBlocked && route !== location.pathname && "pointer-events-none",
+                            route === location.pathname && !indicator && "bg-neutral-600/60 transition-none dark:bg-neutral-400/50",
                         )}
                     >
                         <Link
@@ -154,7 +126,7 @@ const Navigation = ({ isAuthenticated, sort, repeats }: Props) => {
             <SortMenu className={cn("lg:ml-auto", !showSortButton && "pointer-events-none opacity-0")} sort={sort} repeats={repeats} />
 
             <Settings />
-        </motion.nav>
+        </nav>
     );
 };
 

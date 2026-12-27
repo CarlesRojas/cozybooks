@@ -1,16 +1,29 @@
 import BookCarousel from "@/component/BookCarousel";
 import { Button } from "@/component/ui/button";
 import UnreleasedBookList from "@/component/UnreleasedBookList";
-import { cn } from "@/lib/cn";
+import { preloadQueries } from "@/convex/preload";
+import { SeedsProvider } from "@/convex/seeds";
 import { useUnreleasedBooks } from "@/convex/use/unreleasedBook/useUnreleasedBooks";
 import { useLibraryBooks } from "@/convex/use/useLibraryBooks";
 import { LibraryType } from "@/type/Library";
+import { api } from "@convex/_generated/api";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { faBook } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { isIOS } from "react-device-detect";
 
-export const Route = createFileRoute("/_protected/reading/")({ component: Reading });
+export const Route = createFileRoute("/_protected/reading/")({
+    loader: () =>
+        preloadQueries([
+            [api.library.getBooks, { type: LibraryType.READING }],
+            [api.library.getBooks, { type: LibraryType.TO_READ }],
+            [api.unreleasedBooks.list, {}],
+        ]),
+    component: () => (
+        <SeedsProvider seeds={Route.useLoaderData()}>
+            <Reading />
+        </SeedsProvider>
+    ),
+});
 
 function Reading() {
     const readingBooks = useLibraryBooks({ type: LibraryType.READING });
@@ -18,10 +31,7 @@ function Reading() {
     const unreleasedBooks = useUnreleasedBooks();
 
     return (
-        <main
-            suppressHydrationWarning
-            className={cn("relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-5 pb-12 lg:pt-25", isIOS && "mb-24")}
-        >
+        <main className="ios:mb-24 relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-5 pb-12 lg:pt-25">
             <div className="flex h-fit w-full grow flex-col gap-6 pt-8 pb-4">
                 {readingBooks.data && (
                     <BookCarousel

@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { getUserId } from "./lib/auth";
 import { catalogueParams, googleBooksRequest, parseGoogleVolume } from "./lib/googleBooks";
-import { getVisibleBook, isCustomBookId, upsertBook } from "./lib/model";
+import { getBookByGoogleId, getVisibleBook, isCustomBookId, upsertBook } from "./lib/model";
 import { publishBook } from "./lib/publish";
 import type { PublishedBook } from "./lib/publish";
 import { bookArgs } from "./lib/validators";
@@ -37,10 +37,17 @@ export const getCached = internalQuery({
     },
 });
 
+// The whole volume, over whatever was there: a search result added to a shelf in the meantime
+// carries a shorter description.
 export const cache = internalMutation({
     args: bookArgs,
     handler: async (ctx, book) => {
-        await upsertBook(ctx, book);
+        const existing = await getBookByGoogleId(ctx, book.id);
+        if (!existing) return await upsertBook(ctx, book);
+        if (existing.ownerId) return;
+
+        const { id: _id, ...fields } = book;
+        await ctx.db.patch(existing._id, fields);
     },
 });
 

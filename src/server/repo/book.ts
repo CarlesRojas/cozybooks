@@ -3,8 +3,7 @@ import { env } from "@/env";
 import type { InferResultType } from "@/server/db";
 import { db } from "@/server/db";
 import { book, bookInsertSchema } from "@/server/db/schema/book";
-import type { Book } from "@/type/Book";
-import { BookSchema } from "@/type/Book";
+import { BookSchema } from "@/server/schema";
 import { createServerFn } from "@tanstack/react-start";
 import axios from "axios";
 import z from "zod";
@@ -54,7 +53,7 @@ export const parseGoogleBook = (googleBook: any) => {
 export const getGoogleBook = async (bookId: string) => {
     const url = new URL(`${GOOGLE_BOOKS_URL}/volumes/${bookId}`);
     const params = new URLSearchParams({
-        key: env.GOOGLE_BOOKS_API_KEY ?? "",
+        key: env.GOOGLE_BOOKS_API_KEY,
         projection: "full",
     });
     url.search = params.toString();

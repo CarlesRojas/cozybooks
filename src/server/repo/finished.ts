@@ -1,8 +1,7 @@
 import type { InferResultType, WithRequired } from "@/server/db";
 import { db } from "@/server/db";
 import { finished, finishedInsertSchema, finishedUpdateSchema } from "@/server/db/schema";
-import type { Finished } from "@/type/Finished";
-import { FinishedSchema } from "@/type/Finished";
+import { FinishedSchema } from "@/server/schema";
 import { createServerFn } from "@tanstack/react-start";
 import { eq } from "drizzle-orm";
 import z from "zod";
@@ -36,7 +35,7 @@ export const getFinished = createServerFn({ method: "GET" })
             orderBy: (finished, { asc }) => asc(finished.timestamp),
         });
 
-        return result ? result.map((elem) => toDomainFinished(elem)) : null;
+        return result.map((elem) => toDomainFinished(elem));
     });
 
 const toDomainFinished = (finished: SelectFinished) => {

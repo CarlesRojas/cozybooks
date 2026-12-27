@@ -41,11 +41,7 @@ const UnreleasedBookList = ({ stickyClassName, unreleasedBooks }: Props) => {
             {unreleasedBooks.length > 0 && (
                 <div className="flex w-full flex-wrap gap-3 px-6">
                     {unreleasedBooks.map((unreleasedBook) => (
-                        <UnreleasedBookItem
-                            key={unreleasedBook.id}
-                            unreleasedBook={unreleasedBook}
-                            isLoading={addUnreleasedBook.isPending}
-                        />
+                        <UnreleasedBookItem key={unreleasedBook.id} unreleasedBook={unreleasedBook} />
                     ))}
 
                     <Popover
@@ -56,7 +52,7 @@ const UnreleasedBookList = ({ stickyClassName, unreleasedBooks }: Props) => {
                         }}
                     >
                         <PopoverTrigger asChild>
-                            <Button variant="input" size="icon" disabled={addUnreleasedBook.isPending}>
+                            <Button variant="input" size="icon">
                                 <FontAwesomeIcon icon={faPlus} className="icon" />
                             </Button>
                         </PopoverTrigger>

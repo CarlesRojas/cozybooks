@@ -14,11 +14,12 @@ export const db = drizzle({
 type Schema = typeof schema;
 type TSchema = ExtractTablesWithRelations<Schema>;
 
-type IncludeRelation<TableName extends keyof TSchema> = DBQueryConfig<"one" | "many", boolean, TSchema, TSchema[TableName]>["with"];
+type IncludeRelation<TTable extends keyof TSchema> = DBQueryConfig<"one" | "many", boolean, TSchema, TSchema[TTable]>["with"];
 
-export type InferResultType<
-    TableName extends keyof TSchema,
-    With extends IncludeRelation<TableName> | undefined = undefined,
-> = BuildQueryResult<TSchema, TSchema[TableName], { with: With }>;
+export type InferResultType<TTable extends keyof TSchema, TWith extends IncludeRelation<TTable> | undefined = undefined> = BuildQueryResult<
+    TSchema,
+    TSchema[TTable],
+    { with: TWith }
+>;
 
-export type WithRequired<T, K extends keyof T> = T & { [P in K]-?: T[P] };
+export type WithRequired<T, TKey extends keyof T> = T & { [P in TKey]-?: T[P] };

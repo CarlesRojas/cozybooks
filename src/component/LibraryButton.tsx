@@ -10,7 +10,7 @@ import type { Book } from "@/type/Book";
 import { BookStatus } from "@/type/Book";
 import { faBookmark, faFlag, faPause, faPlay, faRepeat, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 interface Props {
     book: Book;
@@ -26,12 +26,11 @@ const LibraryButton = ({ book }: Props) => {
     const finishBook = useFinishBook();
     const stopReading = useStopReading();
 
-    const isLoading =
-        addToWantToRead.isPending ||
-        removeFromWantToRead.isPending ||
-        startReading.isPending ||
-        finishBook.isPending ||
-        stopReading.isPending;
+    // Each press changes the buttons at once, without waiting for the server, so the second
+    // half of a double click would land on the button that has just taken their place.
+    const press = (action: () => unknown) => (event: MouseEvent) => {
+        if (event.detail <= 1) action();
+    };
 
     const isError =
         addToWantToRead.isError || removeFromWantToRead.isError || startReading.isError || finishBook.isError || stopReading.isError;
@@ -56,7 +55,7 @@ const LibraryButton = ({ book }: Props) => {
     // which "Stop reading" hid and "Pause reading" doesn't.
     const map: Record<BookStatus, ReactNode> = {
         [BookStatus.NONE]: (
-            <Button disabled={isLoading} onClick={() => addToWantToRead.mutate({ book })}>
+            <Button onClick={press(() => addToWantToRead.mutate({ book }))}>
                 {finishedDates.data.length > 0 ? (
                     <FontAwesomeIcon icon={faRepeat} className="icon mr-3" />
                 ) : (
@@ -68,12 +67,12 @@ const LibraryButton = ({ book }: Props) => {
 
         [BookStatus.WANT_TO_READ]: (
             <>
-                <Button disabled={isLoading} onClick={() => startReading.mutate({ book })}>
+                <Button onClick={press(() => startReading.mutate({ book }))}>
                     <FontAwesomeIcon icon={faPlay} className="icon mr-3" />
                     <p>Start reading</p>
                 </Button>
 
-                <Button disabled={isLoading} variant="glass" onClick={() => removeFromWantToRead.mutate({ book })}>
+                <Button variant="glass" onClick={press(() => removeFromWantToRead.mutate({ book }))}>
                     <FontAwesomeIcon icon={faXmark} className="icon mr-3" />
                     <p>Remove</p>
                 </Button>
@@ -82,12 +81,12 @@ const LibraryButton = ({ book }: Props) => {
 
         [BookStatus.READING_NOW]: (
             <>
-                <Button disabled={isLoading} onClick={() => finishBook.mutate({ book })}>
+                <Button onClick={press(() => finishBook.mutate({ book, now: Date.now() }))}>
                     <FontAwesomeIcon icon={faFlag} className="icon mr-3" />
                     <p>Finished</p>
                 </Button>
 
-                <Button disabled={isLoading} variant="glass" onClick={() => stopReading.mutate({ book })}>
+                <Button variant="glass" onClick={press(() => stopReading.mutate({ book }))}>
                     <FontAwesomeIcon icon={faPause} className="icon mr-3" />
                     <p>Pause reading</p>
                 </Button>

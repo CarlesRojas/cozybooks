@@ -1,12 +1,9 @@
-// Counterpart of `src/server/use/unreleasedBook/useUnreleasedBooks.ts`. Reactive and
-// server-sorted by name through the `by_user_name` index.
-
+import { useSavedQuery } from "@/convex/use/useSavedQuery";
 import type { UnreleasedBook } from "@/type/UnreleasedBook";
 import { api } from "@convex/_generated/api";
-import { useQuery } from "convex-helpers/react/cache";
 
 export const useUnreleasedBooks = (): { data: Array<UnreleasedBook> | undefined; isLoading: boolean } => {
-    const unreleasedBooks = useQuery(api.unreleasedBooks.list, {});
+    const unreleasedBooks = useSavedQuery(api.unreleasedBooks.list, {});
 
     return { data: unreleasedBooks, isLoading: unreleasedBooks === undefined };
 };

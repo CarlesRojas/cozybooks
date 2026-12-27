@@ -6,6 +6,8 @@
 // writes require a session.
 
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { getUserId, requireUserId } from "./lib/auth";
 import {
@@ -54,6 +56,34 @@ export const isInLibrary = query({
     },
 });
 
+type ReadTracking = (bookId: string) => Promise<[finished: Array<Doc<"finished">>, rating: Doc<"ratings"> | null]>;
+
+// The finished shelf holds nearly every book the user has dates or a rating for, and it only
+// grows. All of them together are two range reads, instead of two reads for each book.
+const trackingOfEveryBook = async (ctx: QueryCtx, userId: string): Promise<ReadTracking> => {
+    const [allFinished, allRatings] = await Promise.all([
+        ctx.db
+            .query("finished")
+            .withIndex("by_user_book_time", (q) => q.eq("userId", userId))
+            .collect(),
+        ctx.db
+            .query("ratings")
+            .withIndex("by_user_book", (q) => q.eq("userId", userId))
+            .collect(),
+    ]);
+
+    const finishedByBook = new Map<string, Array<Doc<"finished">>>();
+    for (const finished of allFinished) finishedByBook.set(finished.bookId, [...(finishedByBook.get(finished.bookId) ?? []), finished]);
+    const ratingByBook = new Map(allRatings.map((rating) => [rating.bookId, rating]));
+
+    return (bookId) => Promise.resolve([finishedByBook.get(bookId) ?? [], ratingByBook.get(bookId) ?? null]);
+};
+
+const trackingOfOneBook =
+    (ctx: QueryCtx, userId: string): ReadTracking =>
+    (bookId) =>
+        Promise.all([getFinishedForBook(ctx, { userId, bookId }), getRatingEntry(ctx, { userId, bookId })]);
+
 // Counterpart of `getLibraryBooks`. The old version ran a COUNT query plus a
 // three-way relational join; here it's one index range read (already sorted by
 // creation date descending) and the per-book joins for the requested page happen
@@ -77,13 +107,11 @@ export const getBooks = query({
         const start = startIndex ?? 0;
         const page = entries.slice(start, maxResults !== undefined ? start + maxResults : undefined);
 
+        const readTracking = type === "FINISHED" ? await trackingOfEveryBook(ctx, userId) : trackingOfOneBook(ctx, userId);
+
         const items = await Promise.all(
             page.map(async (entry) => {
-                const [book, finished, rating] = await Promise.all([
-                    getBookByGoogleId(ctx, entry.bookId),
-                    getFinishedForBook(ctx, { userId, bookId: entry.bookId }),
-                    getRatingEntry(ctx, { userId, bookId: entry.bookId }),
-                ]);
+                const [book, [finished, rating]] = await Promise.all([getBookByGoogleId(ctx, entry.bookId), readTracking(entry.bookId)]);
 
                 // A shelf can only ever hold this user's own books, so this filter has
                 // nothing to do under normal use. It is here because it is the last

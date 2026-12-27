@@ -13,6 +13,9 @@
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
+/* Only WebKit on iOS has this property. Asking the css rather than the user agent gives the
+   server the same answer as the browser. */
+@custom-variant ios (@supports (-webkit-touch-callout: none));
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 
 @theme {
@@ -70,6 +73,40 @@
 }
 
 @layer components {
+    /* The curve of a spring (stiffness 380, damping 30), sampled. */
+    .spring {
+        transition-duration: 500ms;
+        transition-timing-function: cubic-bezier(0.3, 1.2, 0.5, 1);
+        transition-timing-function: linear(
+            0,
+            0.062,
+            0.202,
+            0.369,
+            0.532,
+            0.674,
+            0.789,
+            0.876,
+            0.937,
+            0.978,
+            1.003,
+            1.017,
+            1.022,
+            1.022,
+            1.02,
+            1.017,
+            1.013,
+            1.009,
+            1.006,
+            1.004,
+            1.002,
+            1.001,
+            1,
+            1,
+            1,
+            1
+        );
+    }
+
     .icon {
         @apply size-5 min-h-5 min-w-5 stroke-[3];
     }

@@ -1,5 +1,6 @@
 import { Button } from "@/component/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/component/ui/popover";
+import { isPendingId } from "@/convex/shelves";
 import { useDeleteUnreleasedBook } from "@/convex/use/unreleasedBook/useDeleteUnreleasedBook";
 import type { UnreleasedBook } from "@/type/UnreleasedBook";
 import { useNavigate } from "@tanstack/react-router";
@@ -9,10 +10,9 @@ import { useState } from "react";
 
 interface Props {
     unreleasedBook: UnreleasedBook;
-    isLoading?: boolean;
 }
 
-const UnreleasedBookItem = ({ unreleasedBook, isLoading }: Props) => {
+const UnreleasedBookItem = ({ unreleasedBook }: Props) => {
     const navigate = useNavigate();
 
     const { id, name } = unreleasedBook;
@@ -23,7 +23,7 @@ const UnreleasedBookItem = ({ unreleasedBook, isLoading }: Props) => {
     return (
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
-                <Button variant="input" disabled={isLoading}>
+                <Button variant="input" className="disabled:opacity-100" disabled={isPendingId(id)}>
                     <FontAwesomeIcon icon={faBook} className="icon mr-3" />
                     <p className="text-sm font-semibold tracking-wide">{name}</p>
                 </Button>

@@ -1,14 +1,12 @@
 import { Button } from "@/component/ui/button";
-import { authClient } from "@/lib/auth/client";
+import { signInWithGoogle } from "@/lib/session/connect";
 
 interface Props {
     className?: string;
 }
 
 const SignInButton = ({ className }: Props) => {
-    const login = async () => {
-        await authClient.signIn.social({ provider: "google", callbackURL: `/reading` });
-    };
+    const login = () => void signInWithGoogle().catch((error: unknown) => console.error(error));
 
     return (
         <Button variant="contrast" className={className} onClick={login}>

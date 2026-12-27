@@ -4,7 +4,7 @@ import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious
 import { cn } from "@/lib/cn";
 import type { Book } from "@/type/Book";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 interface Props {
     title: string | ReactElement;
@@ -34,6 +34,25 @@ const itemClassName = cn(
     // pl-4 gap — so the first margin needs the full gutter width.
     "first:ml-6 last:mr-6",
 );
+
+// Two books per slide, stacked vertically, so the list reads in column pairs:
+// 1 3 5 7
+// 2 4 6 8
+// Exception: exactly two books sit side by side in a single row instead.
+const toColumns = (books: Array<Book>) => {
+    if (books.length === 2) return books.map((book) => [book]);
+    return Array.from({ length: Math.ceil(books.length / 2) }, (_, index) => books.slice(index * 2, index * 2 + 2));
+};
+
+// A screen opens with only the covers it can show. The rest of each row comes right after,
+// without holding anything up. The narrowest column is 44% of a phone, or 208px.
+// The screen rather than the window, whose width the browser may have to stop and work out.
+const countVisibleColumns = () => Math.ceil(window.screen.width / Math.min(208, window.screen.width * 0.44)) + 1;
+
+// Enough for any screen, because the server does not know which one it is.
+const SERVER_COLUMNS = 12;
+
+const subscribeToNothing = () => () => {};
 
 // Embla's automatic reInit when slides are added snaps to the nearest snap point and
 // kills any in-flight momentum, which reads as a jump when a new page loads. This is
@@ -95,19 +114,23 @@ const BookCarousel = ({
 
     const showSkeletons = !!isLoading && books.length === 0;
 
-    // Two books per slide, stacked vertically, so the list reads in column pairs:
-    // 1 3 5 7
-    // 2 4 6 8
-    // Exception: exactly two books sit side by side in a single row instead.
-    const columns: Array<Array<Book>> = [];
-    if (books.length === 2) books.forEach((book) => columns.push([book]));
-    else for (let index = 0; index < books.length; index += 2) columns.push(books.slice(index, index + 2));
+    const isHydrated = useSyncExternalStore(
+        subscribeToNothing,
+        () => true,
+        () => false,
+    );
+    const [firstColumns] = useState(() => (isHydrated ? countVisibleColumns() : SERVER_COLUMNS));
+    const showsAllColumns = useDeferredValue(true, false);
+    const columns = useMemo(() => {
+        const allColumns = toColumns(books);
+        return showsAllColumns ? allColumns : allColumns.slice(0, firstColumns);
+    }, [books, showsAllColumns, firstColumns]);
 
     // Slide changes don't auto-reInit embla (`watchSlides: false`); reInit here
     // whenever the rendered slides change, preserving the scroll position.
     useEffect(() => {
         if (emblaApi) preserveEmblaPosition(emblaApi);
-    }, [emblaApi, books.length, showSkeletons, hasNextPage]);
+    }, [emblaApi, columns, showSkeletons, hasNextPage]);
 
     // A row too short to scroll would otherwise sit against the left gutter with the
     // rest of a wide screen empty beside it. Asking embla whether it can scroll is

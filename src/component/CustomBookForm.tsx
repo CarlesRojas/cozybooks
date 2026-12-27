@@ -6,7 +6,7 @@ import { useSaveCustomBook } from "@/convex/use/customBook/useSaveCustomBook";
 import { ALLOWED_COVER_TYPES, MAX_COVER_BYTES } from "@/lib/blob";
 import { cn } from "@/lib/cn";
 import type { Book } from "@/type/Book";
-import { useUser } from "@/lib/auth/useUser";
+import { useUser } from "@/lib/session/useUser";
 import { useNavigate } from "@tanstack/react-router";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { faBook, faImage, faPlus, faTrash, faXmark } from "@fortawesome/free-solid-svg-icons";
@@ -109,7 +109,7 @@ const CustomBookForm = ({ book }: Props) => {
     // owner's prefix in the blob store, and `src/routes/api/blob/upload.ts` checks that
     // prefix against the session before it hands out a token. The book row itself is
     // written against the identity Convex verified, so nothing here says whose it is.
-    const { user } = useUser();
+    const user = useUser();
 
     const saveCustomBook = useSaveCustomBook();
     const deleteCustomBook = useDeleteCustomBook();

@@ -3,21 +3,17 @@ import { Input } from "@/component/ui/input";
 import { PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "@/const";
 import { cn } from "@/lib/cn";
 import { useSearchedBooks } from "@/convex/use/useSearchedBooks";
+import type { SearchSchemaInput } from "@tanstack/react-router";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState } from "react";
-import { isIOS } from "react-device-detect";
 import { useDebounceCallback } from "usehooks-ts";
-import { z } from "zod";
-
-const searchSearchParamsSchema = z.object({
-    query: z.string().default(""),
-});
 
 export const Route = createFileRoute("/_protected/search/")({
     component: RouteComponent,
-    validateSearch: searchSearchParamsSchema,
+    // The router reads "1984" out of the url as a number.
+    validateSearch: ({ query }: { query?: string } & SearchSchemaInput) => ({ query: String(query ?? "") }),
 });
 
 function RouteComponent() {
@@ -71,10 +67,8 @@ function RouteComponent() {
 
     return (
         <main
-            suppressHydrationWarning
             className={cn(
-                "relative mb-20 flex h-fit w-full flex-col gap-5 pb-12 lg:pt-25",
-                isIOS && "mb-24",
+                "ios:mb-24 relative mb-20 flex h-fit w-full flex-col gap-5 pb-12 lg:pt-25",
                 isEmpty && "lg:min-h-dvh lg:justify-center lg:pb-25",
             )}
         >

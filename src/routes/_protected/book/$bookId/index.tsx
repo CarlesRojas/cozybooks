@@ -7,36 +7,40 @@ import Rating from "@/component/Rating";
 import RelatedBooks from "@/component/RelatedBooks";
 import ShowMore from "@/component/ShowMore";
 import { Button } from "@/component/ui/button";
-import { cn } from "@/lib/cn";
-import { authedConvexClient } from "@/convex/http";
-import { fromWireBook } from "@/convex/map";
-import { api } from "@convex/_generated/api";
+import { preloadBook } from "@/convex/preload";
+import { SeedsProvider } from "@/convex/seeds";
+import { useBook } from "@/convex/use/book/useBook";
 import { convertHtmlToReact } from "@hedgedoc/html-to-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { faPenToSquare } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { isIOS } from "react-device-detect";
 
 export const Route = createFileRoute("/_protected/book/$bookId/")({
-    component: RouteComponent,
-    beforeLoad: async ({ params, context }) => {
-        // Authenticated with the token the root route resolved, and a fresh client per
-        // call. The reader is still part of the lookup — a book somebody wrote themselves
-        // is only ever returned to them, so anyone else asking for that id gets nothing,
-        // the same answer as an id that was never a book — but Convex reads that reader
-        // off the token now, rather than being told.
-        const client = authedConvexClient(context.token);
-        if (!client) return { book: null };
-
-        const book = await client.action(api.books.getWithGoogleFallback, { bookId: params.bookId });
-
-        return { book: book ? fromWireBook(book) : null };
-    },
+    // The reader is part of the lookup — a book somebody wrote themselves is only ever
+    // returned to them, so anyone else asking for that id gets nothing, the same answer as an
+    // id that was never a book. Convex reads that reader off the token.
+    loader: ({ params }) => preloadBook(params.bookId),
+    component: () => (
+        <SeedsProvider seeds={Route.useLoaderData()}>
+            <BookPage key={Route.useParams().bookId} />
+        </SeedsProvider>
+    ),
 });
 
-function RouteComponent() {
-    const { book } = Route.useRouteContext();
-    if (!book) return <NotFound type={NotFoundType.BOOK} />;
+function BookPage() {
+    const { bookId } = Route.useParams();
+
+    // Opened from a cover, it starts with what the cover knew. The rest of the book comes
+    // below that, so it only waits for its own.
+    const { data: book, isComplete } = useBook({ bookId });
+
+    if (book === null) return <NotFound type={NotFoundType.BOOK} />;
+    if (!book)
+        return (
+            <main className="p-6">
+                <BackButton className="lg:hidden" />
+            </main>
+        );
 
     const { title, authors, description, pageCount, previewLink, categories } = book;
 
@@ -46,10 +50,10 @@ function RouteComponent() {
     // reader who owns it.
     const isOwnBook = !!book.ownerId;
 
-    const categorySet = new Set(categories?.flatMap((c) => c.split("/").map((category) => category.trim())) ?? []);
+    const categorySet = new Set((isComplete ? categories : null)?.flatMap((c) => c.split("/").map((category) => category.trim())) ?? []);
 
     return (
-        <main suppressHydrationWarning className={cn("relative mb-24 flex h-fit w-full flex-col gap-6 p-6 lg:pt-25", isIOS && "mb-28")}>
+        <main className="ios:mb-28 relative mb-24 flex h-fit w-full flex-col gap-6 p-6 lg:pt-25">
             {/* Sticky rather than fixed so it keeps its place in the column: it stays
                 exactly where it renders, and stays there while the page scrolls. Desktop
                 has the browser's own back control, so it only ships on small screens. */}
@@ -84,7 +88,7 @@ function RouteComponent() {
 
                 <FinishedOn book={book} />
 
-                {description && (
+                {isComplete && description && (
                     <div className="prose prose-neutral bg-neutral-150 dark:prose-invert dark:bg-neutral-850 flex w-fit flex-col items-center rounded-3xl px-4 pt-1 pb-5 sm:px-6 sm:pt-2 sm:pb-6">
                         <ShowMore truncate={256} expandText="Expand description" collapseText="Collapse description">
                             {convertHtmlToReact(description)}
@@ -100,7 +104,7 @@ function RouteComponent() {
                     ))}
                 </div>
 
-                {!isOwnBook && <RelatedBooks book={book} />}
+                {isComplete && !isOwnBook && <RelatedBooks book={book} />}
 
                 {isOwnBook && (
                     <Button asChild variant="glass" className="mt-8">
@@ -113,7 +117,7 @@ function RouteComponent() {
 
                 {/* The gap the tags used to carry below them, now setting the link
                     apart from the related books instead. */}
-                {previewLink && !isOwnBook && (
+                {isComplete && previewLink && !isOwnBook && (
                     <Button asChild variant="ghost" className="group mt-8">
                         <Link to={previewLink} target="_blank" rel="noopener noreferrer">
                             <div
@@ -134,8 +138,6 @@ function RouteComponent() {
                     </Button>
                 )}
             </div>
-
-            {/* {renderObject(book)} */}
         </main>
     );
 }

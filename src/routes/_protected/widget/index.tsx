@@ -1,26 +1,24 @@
 import { Button } from "@/component/ui/button";
-import { cn } from "@/lib/cn";
+import { useSavedQuery } from "@/convex/use/useSavedQuery";
 import { api } from "@convex/_generated/api";
 import { faLinkSlash, faSpinner, faTableCellsLarge } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
-import { useQuery } from "convex-helpers/react/cache";
-import { useEffect, useState } from "react";
-import { isIOS } from "react-device-detect";
+import { useState } from "react";
 
-export const Route = createFileRoute("/_protected/widget/")({ component: RouteComponent });
+export const Route = createFileRoute("/_protected/widget/")({
+    component: RouteComponent,
+    // What it says depends on the phone it is opened on.
+    ssr: false,
+});
 
 function RouteComponent() {
-    // Read after mounting rather than from react-device-detect at import time, so the
-    // server render and the first client render agree.
-    const [isAndroid, setIsAndroid] = useState(false);
+    const isAndroid = navigator.userAgent.includes("Android");
     const [deepLink, setDeepLink] = useState<string | null>(null);
     const [isConnecting, setIsConnecting] = useState(false);
 
-    useEffect(() => setIsAndroid(navigator.userAgent.includes("Android")), []);
-
-    const status = useQuery(api.widget.getWidgetTokenStatus, isAndroid ? {} : "skip");
+    const status = useSavedQuery(api.widget.getWidgetTokenStatus, isAndroid ? {} : "skip");
     const mintWidgetToken = useAction(api.widget.mintWidgetToken);
     const revokeWidgetTokens = useMutation(api.widget.revokeWidgetTokens);
 
@@ -51,13 +49,7 @@ function RouteComponent() {
     const isConnected = (status?.tokenCount ?? 0) > 0;
 
     return (
-        <main
-            suppressHydrationWarning
-            className={cn(
-                "relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-6 pt-8 pb-12 lg:pt-25",
-                isIOS && "mb-24",
-            )}
-        >
+        <main className="ios:mb-24 relative mb-20 flex h-fit min-h-[calc(100vh_-_5rem)] w-full flex-col gap-6 pt-8 pb-12 lg:pt-25">
             <div className="sticky top-0 z-30 bg-neutral-50 px-6 pt-3 pb-2 lg:top-25 dark:bg-neutral-950">
                 <h1 className="text-2xl leading-5 font-bold text-neutral-950/90 dark:text-neutral-50/90">Home screen widget</h1>
             </div>
